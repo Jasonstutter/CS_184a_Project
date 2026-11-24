@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "skinfusion"
+version = "0.1.0"
+description = "Multimodal (image + clinical metadata) skin lesion classification on PAD-UFES-20"
+requires-python = ">=3.10"
+
+# Installing the repo in editable mode (pip install -e .) lets every notebook and
+# script import from these folders (e.g. `from common import ...`) no matter where it lives.
+# Each folder needs an __init__.py (can be empty) to be installable.
+[tool.setuptools]
+packages = ["common", "metadata_model", "cnn_model", "fusion"]

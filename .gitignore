@@ -1,0 +1,45 @@
+# data/raw, data/processed and results/ ignore their own contents
+# (each has a small .gitignore inside).
+
+# ---- Data ----
+*.zip
+
+# ---- Experiment outputs ----
+runs/
+checkpoints/
+*.pt
+*.pth
+*.ckpt
+*.joblib
+*.pkl
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ---- Environments ----
+.venv/
+venv/
+env/
+.env
+
+# ---- Jupyter ----
+.ipynb_checkpoints/
+
+# ---- Editors ----
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+
+# ---- OS files ----
+.DS_Store
+._*
+Thumbs.db
+desktop.ini

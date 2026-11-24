@@ -1,0 +1,38 @@
+# Create with:   conda env create -f environment.yml
+# Update with:   conda env update -f environment.yml --prune
+#
+# This is the single source of truth for dependencies. Add new packages here.
+name: skinfusion
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+
+  # Core
+  - numpy>=1.26
+  - pandas>=2.1
+  - scikit-learn>=1.4
+
+  # Images
+  - pillow>=10.0
+  - opencv
+
+  # Plotting
+  - matplotlib>=3.8
+  - seaborn>=0.13
+
+  # Notebooks and utilities
+  - jupyterlab>=4.0
+  - ipykernel>=6.29
+  - nbstripout>=0.7
+  - tqdm>=4.66
+
+  - pip:
+      # PyTorch no longer publishes conda packages, so it comes from pip.
+      # Default wheels: CPU on Windows/Linux, MPS (GPU) on Apple Silicon.
+      # For an NVIDIA GPU, see "GPU (CUDA)" in the README.
+      - torch>=2.2
+      - torchvision>=0.17
+      # Install this repo's own packages in editable mode (reads pyproject.toml)
+      - -e .
