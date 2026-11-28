@@ -1,8 +1,8 @@
 """Unpack the PAD-UFES-20 download into data/raw/ and verify it.
 
 Usage (from the repo root, any OS):
-    python scripts/prepare_data.py path/to/downloaded.zip
-    python scripts/prepare_data.py path/to/already/extracted/folder
+    python src/scripts/prepare_data.py path/to/downloaded.zip
+    python src/scripts/prepare_data.py path/to/already/extracted/folder
 
 Handles the nested zips Mendeley ships (a zip containing image zips), then produces:
     data/raw/metadata.csv
@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pandas as pd
 
-RAW_DIR = Path(__file__).resolve().parents[1] / "data" / "raw"
+RAW_DIR = Path(__file__).resolve().parents[2] / "data" / "raw"
 IMAGES_DIR = RAW_DIR / "images"
 METADATA_CSV = RAW_DIR / "metadata.csv"
 EXPECTED_IMAGES = 2298

@@ -22,11 +22,14 @@ per-class recall, confusion matrices, and cancer vs. non-cancer sensitivity/spec
 
 ```
 .
-├── common/            # shared code: paths, CV folds, metrics
-├── cnn_model/         # stage 1: image-only CNN
-├── metadata_model/    # stage 2: LogReg / SVM / RF on clinical metadata
-├── fusion/            # stage 3: intermediate and late fusion
-├── scripts/           # prepare_data.py, make_splits.py
+├── project.ipynb      # final demo notebook (runs in < 1 min on data/sample + models/)
+├── src/               # ALL code (required by the course submission)
+│   ├── common/        # shared code: paths, CV folds, metrics
+│   ├── cnn_model/     # stage 1: image-only CNN
+│   ├── metadata_model/# stage 2: LogReg / SVM / RF on clinical metadata
+│   ├── fusion/        # stage 3: intermediate and late fusion
+│   └── scripts/       # prepare_data.py, make_splits.py, preprocess_images.py
+├── models/            # trained weights used by project.ipynb (gitignored, share separately)
 ├── notebooks/         # exploration and experiment notebooks
 ├── data/              # dataset lives here (contents gitignored); see "Get the data"
 ├── results/           # model outputs, predictions, figures (contents gitignored)
@@ -90,7 +93,7 @@ The dataset is **not** stored in git; each person downloads it once.
 2. From the repo root, with the environment active, run:
 
    ```bash
-   python scripts/prepare_data.py path/to/the/downloaded.zip
+   python src/scripts/prepare_data.py path/to/the/downloaded.zip
    ```
 
 Resulting layout:
@@ -139,11 +142,86 @@ for k in range(5):
     ...
 ```
 
-Don't regenerate the file. It was created once with `python scripts/make_splits.py`
+Don't regenerate the file. It was created once with `python src/scripts/make_splits.py`
 (fixed random seed), and the script refuses to overwrite it unless given `--force`.
 Only do that if the whole team agrees, since it invalidates every earlier result.
 
+## Stage 1: CNN (image only)
 
+An ImageNet-pretrained **ResNet-50** whose final layer is replaced by a new 6-class head
+(dropout 0.3, then a linear layer). The whole network is fine-tuned. Code is in
+`src/cnn_model/`.
 
+The CNN only needs `data/raw/images/` and `data/splits/folds.csv` (which has the labels),
+**not** `metadata.csv`.
 
+### Quick look at the results
 
+Open `project.html` in a browser; nothing needs to run. To run the notebook yourself
+(about 5 s), you need `models/cnn_resnet50_fold0.pt`, which is not in git (ask Aadhitya),
+then:
+
+```bash
+jupyter lab project.ipynb        # Run -> Run All Cells
+```
+
+### Reproduce from scratch
+
+```bash
+python src/scripts/preprocess_images.py      # resize once -> data/processed/images_256/ (~10 s)
+python -m cnn_model.train                    # all 5 folds, ~1 h on an Apple-silicon GPU
+python -m cnn_model.run_experiments          # optional: fold-0 tuning experiments (~1.5 h)
+python src/scripts/make_sample_data.py       # 60 sample images for project.ipynb
+cp results/cnn/fold0_weights.pt models/cnn_resnet50_fold0.pt
+```
+
+On a Mac, prefix long runs with `caffeinate -i` so the Mac doesn't sleep partway through.
+Quick smoke test: `python -m cnn_model.train --folds 0 --epochs 2 --limit 128`.
+
+Training details (`src/cnn_model/train.py`): random 224 px crops, flips, ±30° rotation and
+color jitter; AdamW (learning rate 1e-4 for the backbone, 1e-3 for the head) with 1 epoch of warmup
+and cosine decay; class-weighted cross-entropy with 0.05 label smoothing; early stopping on
+validation balanced accuracy (at most 25 epochs, patience 7). For each test fold `k`, the
+validation set is about 20% of the other folds, again grouped by patient
+(`cnn_model.data.get_fold_split(k)`).
+
+### Outputs (`results/cnn/`, gitignored)
+
+| File | Contents |
+|---|---|
+| `oof_predictions.csv` | One row per image: its 6 class probabilities from the fold model that never trained on it (`prob_ACK` ... `prob_SEK`), plus `pred` |
+| `fold{k}_outputs.npz` | For **every** image, from fold `k`'s model: `img_id`, `split` (`train`/`val`/`test`), `label`, `probs` [N, 6], `embeddings` [N, 2048] (float16) |
+| `fold{k}_weights.pt` | Best weights for fold `k` (float16, 45 MB) |
+| `fold{k}_history.csv`, `metrics.json`, `train.log` | Per-epoch curves and test metrics |
+
+Class order everywhere is `ACK, BCC, MEL, NEV, SCC, SEK` (`cnn_model.data.CLASSES`).
+
+**Note for fusion.** In `fold{k}_outputs.npz`, the `train` rows come from a model that
+trained on those images, so their probabilities and embeddings are overconfident. Fit
+fusion models on the `val` rows, which the CNN never trained on, and score them on the
+`test` rows.
+
+### Results
+
+These are out-of-fold results over all 2,298 images, with patient-grouped 5-fold CV:
+
+| Metric | Score |
+|---|---|
+| Balanced accuracy | **0.616** (chance is about 0.17) |
+| Macro F1 | 0.578 |
+| Accuracy | 0.648 |
+| Cancer sensitivity / specificity | 0.812 / 0.800 |
+| Test balanced accuracy per fold | 0.597 to 0.635 |
+
+| Recall | ACK | BCC | MEL | NEV | SCC | SEK |
+|---|---|---|---|---|---|---|
+| | 0.69 | 0.66 | 0.63 | 0.71 | **0.31** | 0.69 |
+
+- **SCC is the weak spot:** 42% of SCCs are predicted as BCC and 19% as ACK, and 16% of BCCs
+  are predicted as SCC. These classes look alike in smartphone photos, so this is where
+  metadata should help most.
+- MEL's errors are mostly NEV (23%), which means some melanomas are mistaken for moles.
+- Tuning on fold 0's validation set (never the test fold): flip test-time augmentation (0.648),
+  float16 mixed precision (0.659), a class-balanced sampler instead of a weighted loss (0.610), and
+  320 px images (0.630) all failed to beat the baseline (0.662), so the baseline is the final model.
+  See `results/cnn_experiments/summary.csv`.

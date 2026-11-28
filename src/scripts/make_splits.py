@@ -2,7 +2,7 @@
 
 Run ONCE, commit the CSV, and never regenerate it: every model must use the same folds.
 
-    python scripts/make_splits.py
+    python src/scripts/make_splits.py
 """
 
 import sys
@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import StratifiedGroupKFold
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 METADATA_CSV = DATA_DIR / "raw" / "metadata.csv"
 FOLDS_CSV = DATA_DIR / "splits" / "folds.csv"
 N_FOLDS = 5
