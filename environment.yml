@@ -12,7 +12,8 @@ dependencies:
   # Core
   - numpy>=1.26
   - pandas>=2.1
-  - scikit-learn>=1.4
+  # Pinned exactly: models/*.joblib were saved with this version and may not load on another.
+  - scikit-learn=1.9.1
 
   # Images
   - pillow>=10.0
