@@ -12,6 +12,9 @@ checkpoints/
 *.ckpt
 *.joblib
 *.pkl
+# The trained models project.ipynb loads are committed so it runs as-is
+!models/*.pt
+!models/*.joblib
 
 # ---- Python ----
 __pycache__/
