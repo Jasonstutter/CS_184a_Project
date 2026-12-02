@@ -37,12 +37,12 @@ test fold. The fusion methods are statistically tied with each other on balanced
 
 ### Where the details are
 
-| Stage | Walkthrough | Code |
+| Stage | Notebook | Code |
 |---|---|---|
 | Overview and demo (all three stages) | `project.ipynb` (or `project.html`, no running needed) | |
 | 1. CNN | `project.ipynb`, section 1 | `src/cnn_model/` |
-| 2. Metadata | `notebooks/metadata_1_preprocessing.ipynb`, `notebooks/metadata_2_models.ipynb` | `src/metadata_model/` |
-| 3. Fusion | `notebooks/fusion.ipynb` | `src/fusion/` |
+| 2. Metadata | `project.ipynb`, section 2; evidence in `notebooks/metadata.ipynb` | `src/metadata_model/` |
+| 3. Fusion | `project.ipynb`, section 3; extra checks in `notebooks/fusion.ipynb` | `src/fusion/` |
 
 ## Repository layout
 
@@ -54,14 +54,13 @@ test fold. The fusion methods are statistically tied with each other on balanced
 │   ├── cnn_model/     # stage 1: image-only CNN; also the shared splits and metrics
 │   ├── metadata_model/# stage 2: LogReg / SVM / RF on clinical metadata
 │   ├── fusion/        # stage 3: intermediate and late fusion, bootstrap CIs
-│   ├── common/        # (empty) for code shared by several stages
 │   └── scripts/       # data prep, splits, image cache, sample data and sample results export
-├── notebooks/         # metadata and fusion walkthroughs
+├── notebooks/         # the evidence behind the metadata and fusion choices
 ├── models/            # trained models project.ipynb loads (gitignored, shared separately)
 ├── data/              # dataset lives here (contents gitignored); see "Get the data"
 │   ├── splits/folds.csv  # the shared 5-fold split (committed)
-│   └── sample/        # 60 images + their metadata + all stages' results for project.ipynb (committed)
-├── results/           # model outputs, predictions, figures (contents gitignored)
+│   └── sample/        # 60 images, their metadata, and every stage's predictions for project.ipynb (committed)
+├── results/           # each stage's outputs and predictions (contents gitignored)
 ├── environment.yml    # conda environment: all dependencies live here
 └── pyproject.toml     # makes the src/ folders importable (pip install -e .)
 ```
@@ -114,10 +113,10 @@ The dataset is **not** stored in git; each person downloads it once.
 
 1. Open the Mendeley link and click **Download All**. You get one zip containing
    `metadata.csv` and the images (the images are themselves split into zip parts).
-2. From the repo root, with the environment active, run:
+2. Put that zip in `data/raw/`, then from the repo root, with the environment active, run:
 
    ```bash
-   python src/scripts/prepare_data.py path/to/the/downloaded.zip
+   python src/scripts/prepare_data.py
    ```
 
 Resulting layout:
@@ -151,7 +150,7 @@ python -c "import torch; print('CUDA:', torch.cuda.is_available(), '| MPS:', tor
 |---|---|
 | `project.ipynb` (demo) | Steps 1-2, plus `models/` from the team (not in git) |
 | Metadata (stage 2) | Steps 1-3 |
-| Fusion (stage 3) | Steps 1-3, plus the CNN outputs `results/cnn/fold{k}_outputs.npz` (`cnn_results.zip` from Aadhitya, unzipped at the repo root) and the metadata outputs (`notebooks/metadata_2_models.ipynb` makes them in about 3 min) |
+| Fusion (stage 3) | Steps 1-3, plus the CNN outputs `results/cnn/fold{k}_outputs.npz` (`cnn_results.zip` from Aadhitya, unzipped at the repo root) and the metadata outputs (`python -m metadata_model.train` makes them in about 3 min) |
 | Retraining the CNN | Steps 1-4 |
 
 ## Shared conventions
@@ -160,8 +159,8 @@ These keep the three stages comparable and let fusion join their outputs.
 
 - **Folds:** `data/splits/folds.csv` (committed) puts every image in one of 5 folds (`fold` = 0 to 4),
   grouped by patient (no patient in two folds) and stratified by diagnosis. Never regenerate it: it
-  was made once by `python src/scripts/make_splits.py` (fixed seed), which refuses to overwrite it
-  without `--force`, and changing it invalidates every result.
+  was made once by `python src/scripts/make_splits.py` (fixed seed), which refuses to overwrite it,
+  and changing it invalidates every result.
 - **Train / val / test for fold `k`:** always use the same split:
 
   ```python
@@ -174,38 +173,40 @@ These keep the three stages comparable and let fusion join their outputs.
   columns follow this order.
 - **Metrics:** `from cnn_model.train import compute_metrics`; `compute_metrics(y_true, probs)` gives
   balanced accuracy, macro F1, per-class recall and cancer sensitivity / specificity.
-- **Outputs per stage** (`results/<stage>/`, gitignored): `fold{k}_outputs.npz` with `img_id`,
-  `split` (`train` / `val` / `test`), `label` and `probs` [N, 6] for every image from fold `k`'s
-  model (the CNN's also has `embeddings` [N, 2048]), plus a pooled `oof_predictions.csv`
-  (`img_id`, `prob_ACK` ... `prob_SEK`, `pred`). Fusion writes one such folder per method under
-  `results/fusion/<method>/`, plus `comparison.csv`, `metrics.json` and `bootstrap.csv`.
+- **Outputs per stage** (`results/<stage>/`, gitignored). These pass data between stages; the
+  notebooks are where results are explained.
+  - `fold{k}_outputs.npz` (CNN and metadata): `img_id`, `split` (`train` / `val` / `test`), `label`
+    and `probs` [N, 6] for every image from fold `k`'s model (the CNN's also has `embeddings`
+    [N, 2048]). This is fusion's input.
+  - `oof_predictions.csv` (every stage): each image's prediction from the fold model that never
+    trained on it (`prob_ACK` ... `prob_SEK` and `pred`; fusion has one predicted-class column per
+    method). `project.ipynb` computes all its tables from copies of these in `data/sample/`.
 
 ## Reproduce from scratch
 
-Each stage's notebook runs the same code and explains the choices; these commands rerun it
-without the notebooks.
+These commands make every file in `results/`, `models/` and `data/sample/`. The notebooks only
+explain the choices; they don't produce anything the other stages need.
 
 ```bash
 # Stage 1: CNN (needs the images; ~1 h on an Apple-silicon GPU)
-python src/scripts/preprocess_images.py      # resize once -> data/processed/images_256/ (~10 s)
+python src/scripts/preprocess_images.py      # resize once -> data/processed/images_256/
 python -m cnn_model.train                    # all 5 folds
-python -m cnn_model.run_experiments          # optional: fold-0 tuning experiments (~1.5 h)
 python src/scripts/make_sample_data.py       # 60 sample images for project.ipynb
 cp results/cnn/fold0_weights.pt models/cnn_resnet50_fold0.pt
 
 # Stage 2: metadata (~3 min on a laptop CPU; also writes models/metadata_svm_fold0.joblib)
 python -m metadata_model.train
 
-# Stage 3: fusion (~4 min on a laptop CPU; needs results/cnn/ and results/metadata/,
+# Stage 3: fusion (~2 min on a laptop CPU; needs results/cnn/ and results/metadata/,
 # also writes models/fusion_fold0.joblib)
 python -m fusion.train
 
-# Copy what project.ipynb shows into data/sample/ (rerun after retraining stage 2 or 3)
+# Copy the predictions project.ipynb uses into data/sample/ (rerun after retraining any stage)
 python src/scripts/export_sample_results.py
 ```
 
-Quick checks: `python -m cnn_model.train --folds 0 --epochs 2 --limit 128` and
-`python -m fusion.train --folds 0`. On a Mac, prefix long runs with `caffeinate -i`.
+The scripts take no command-line options; settings such as the number of epochs are constants at
+the top of each file. On a Mac, prefix long runs with `caffeinate -i`.
 
 ## Demo notebook and submission
 

@@ -1,48 +1,29 @@
-"""Create data/splits/folds.csv (5 folds, grouped by patient, stratified by diagnosis).
+# Make data/splits/folds.csv: python src/scripts/make_splits.py
+# 5 folds, grouped by patient (no patient in two folds) and balanced by diagnosis.
+# This was run ONCE and the file is committed. Every model uses these folds, so don't regenerate it.
 
-Run ONCE, commit the CSV, and never regenerate it: every model must use the same folds.
-
-    python src/scripts/make_splits.py
-"""
-
-import sys
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 from sklearn.model_selection import StratifiedGroupKFold
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
-METADATA_CSV = DATA_DIR / "raw" / "metadata.csv"
 FOLDS_CSV = DATA_DIR / "splits" / "folds.csv"
-N_FOLDS = 5
-SEED = 184
 
+if FOLDS_CSV.exists():
+    raise SystemExit(f"{FOLDS_CSV} already exists. Delete it first only if the team agrees to new folds.")
 
-def main() -> int:
-    if FOLDS_CSV.exists() and "--force" not in sys.argv:
-        print(f"{FOLDS_CSV} already exists. Use --force only if the team agrees to new folds.")
-        return 1
+df = pd.read_csv(DATA_DIR / "raw" / "metadata.csv")
+folds = df[["img_id", "patient_id", "diagnostic"]].copy()
+splitter = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=184)
+for k, (_, test_idx) in enumerate(splitter.split(df, df["diagnostic"], groups=df["patient_id"])):
+    folds.loc[test_idx, "fold"] = k
+folds["fold"] = folds["fold"].astype(int)
 
-    df = pd.read_csv(METADATA_CSV)
-    sgkf = StratifiedGroupKFold(n_splits=N_FOLDS, shuffle=True, random_state=SEED)
-    fold = np.full(len(df), -1, dtype=int)
-    for k, (_, test_idx) in enumerate(sgkf.split(df, df["diagnostic"], groups=df["patient_id"])):
-        fold[test_idx] = k
+FOLDS_CSV.parent.mkdir(exist_ok=True)
+folds.to_csv(FOLDS_CSV, index=False)
 
-    folds = df[["img_id", "patient_id", "diagnostic"]].copy()
-    folds["fold"] = fold
-    FOLDS_CSV.parent.mkdir(parents=True, exist_ok=True)
-    folds.to_csv(FOLDS_CSV, index=False)
-
-    # Sanity checks: no patient in two folds, class balance per fold
-    patients_per_fold = folds.groupby("patient_id")["fold"].nunique()
-    print(f"Wrote {FOLDS_CSV}")
-    print(f"Patients appearing in more than one fold: {(patients_per_fold > 1).sum()}")
-    print(folds.pivot_table(index="fold", columns="diagnostic", values="img_id",
-                            aggfunc="count", fill_value=0))
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+# Sanity checks: no patient in two folds, and the class counts per fold
+print(f"Wrote {FOLDS_CSV}")
+print(f"Patients in more than one fold: {(folds.groupby('patient_id')['fold'].nunique() > 1).sum()}")
+print(pd.crosstab(folds["fold"], folds["diagnostic"]))

@@ -9,9 +9,9 @@ description = "Multimodal (image + clinical metadata) skin lesion classification
 requires-python = ">=3.10"
 
 # Installing the repo in editable mode (pip install -e .) lets every notebook and
-# script import from these folders (e.g. `from common import ...`) no matter where it lives.
+# script import from these folders (e.g. `from cnn_model.data import CLASSES`) no matter where it lives.
 # Each folder needs an __init__.py (can be empty) to be installable. Code lives in src/
 # because the course submission requires all code in a src/ directory.
 [tool.setuptools]
 package-dir = {"" = "src"}
-packages = ["common", "metadata_model", "cnn_model", "fusion"]
+packages = ["metadata_model", "cnn_model", "fusion"]
